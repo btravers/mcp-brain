@@ -50,6 +50,7 @@ type Application = Result<Outcome>;
 #[derive(Clone, Copy)]
 enum SaveAction {
     Apply(usize),
+    ApplyAll(usize),
     Undo(usize),
 }
 
@@ -106,6 +107,7 @@ struct App {
     help: bool,
     worker: Option<SaveJob>,
     quit_after_save: bool,
+    confirm_all: bool,
     sidebar: Rect,
     buttons: Vec<(Rect, char)>,
     color: bool,
@@ -142,6 +144,7 @@ impl App {
             help: false,
             worker: None,
             quit_after_save: false,
+            confirm_all: false,
             sidebar: Rect::default(),
             buttons: Vec::new(),
             color,
@@ -360,6 +363,51 @@ impl App {
         });
     }
 
+    fn remaining(&self) -> Vec<usize> {
+        (0..self.session.items.len())
+            .filter(|&i| {
+                matches!(
+                    self.session.items[i].decision,
+                    Decision::Pending | Decision::Accepted
+                )
+            })
+            .collect()
+    }
+
+    /// Applies each remaining move as its own checked save, stopping at the
+    /// first one that fails; earlier saves stay applied and undoable.
+    fn apply_all(&mut self) {
+        let remaining = self.remaining();
+        if self.worker.is_some() || remaining.is_empty() {
+            return;
+        }
+        let vault = self.vault.clone();
+        let id = self.plan.id.clone();
+        let names: Vec<String> = remaining
+            .iter()
+            .map(|&i| title(&self.plan.moves[i].source).to_owned())
+            .collect();
+        self.notice = format!(
+            "Saving {} moves… They continue safely if you request exit.",
+            remaining.len()
+        );
+        self.start_save(SaveAction::ApplyAll(remaining.len()), move || {
+            let mut warnings = Vec::new();
+            let mut last = None;
+            for (done, (index, name)) in remaining.into_iter().zip(names).enumerate() {
+                let outcome = vault
+                    .review_item_plan(&id, index)
+                    .and_then(|plan| vault.apply_review_item(&id, index, &plan.id))
+                    .with_context(|| format!("{done} moves saved; stopped at {name}"))?;
+                warnings.extend(outcome.warning.clone());
+                last = Some(outcome);
+            }
+            let mut outcome = last.context("no move to apply")?;
+            outcome.warning = (!warnings.is_empty()).then(|| warnings.join(" "));
+            Ok(outcome)
+        });
+    }
+
     fn undo(&mut self) {
         if self.worker.is_some() {
             return;
@@ -420,6 +468,12 @@ impl App {
                         );
                         self.advance();
                     }
+                    SaveAction::ApplyAll(count) => {
+                        self.advance();
+                        self.notice = format!(
+                            "Applied {count} moves. Dropped and commented notes stay in Inbox. Press q to close."
+                        );
+                    }
                     SaveAction::Undo(index) => {
                         self.index = index;
                         self.view = View::Note;
@@ -435,6 +489,13 @@ impl App {
                 }
             }
             Err(error) => {
+                // Show the move that stopped a bulk apply.
+                if let SaveAction::ApplyAll(_) = action
+                    && let Some(&next) = self.remaining().first()
+                {
+                    self.index = next;
+                    self.view = View::Note;
+                }
                 self.prepare();
                 self.error = Some(format!("{error:#}. Check the saved state before retrying."));
             }
@@ -459,8 +520,20 @@ impl App {
             }
             return Ok(false);
         }
+        let confirming = std::mem::take(&mut self.confirm_all);
         match key {
             'a' => self.apply(),
+            'A' if confirming => self.apply_all(),
+            'A' => {
+                let count = self.remaining().len();
+                if count > 0 {
+                    self.confirm_all = true;
+                    self.error = None;
+                    self.notice = format!(
+                        "Press A again to apply all {count} remaining moves now. Any other key cancels."
+                    );
+                }
+            }
             'u' => self.undo(),
             'U' => {
                 self.view = View::Undo;
@@ -836,7 +909,17 @@ impl App {
                 .wrap(Wrap { trim: false }),
             rows[2],
         );
-        let labels = if area.width >= 80 {
+        let labels = if area.width >= 100 {
+            vec![
+                ('a', " Apply now "),
+                ('A', " Apply all "),
+                ('d', " Drop "),
+                ('c', " Comment "),
+                ('u', " Undo last "),
+                ('s', " Summary "),
+                ('q', " Quit "),
+            ]
+        } else if area.width >= 80 {
             vec![
                 ('a', " Apply now "),
                 ('d', " Drop "),
@@ -863,6 +946,7 @@ impl App {
         for ((key, label), rect) in labels.iter().zip(buttons.iter()) {
             let enabled = self.worker.is_none()
                 && (key != &'a' || self.preview.is_some())
+                && (key != &'A' || !self.remaining().is_empty())
                 && (key != &'u' || self.undo_preview.is_some())
                 && (!matches!(key, 'c' | 'd')
                     || self.session.items[self.index].decision != Decision::Applied);
@@ -895,9 +979,9 @@ impl App {
         };
         frame.render_widget(Paragraph::new(hint), rows[4]);
         if self.help {
-            let rect = modal(area, 72, 16);
+            let rect = modal(area, 72, 17);
             frame.render_widget(Clear, rect);
-            frame.render_widget(Paragraph::new("a  Apply this move now and advance\nd  Drop proposal; keep note in Inbox\nc  Comment for the assistant; keep note in Inbox\nu  Undo last save    U  Inspect Undo changes\n← → / p n  Previous / next item\n↑ ↓ / j k / wheel  Scroll note\nPgUp PgDn / Space  Scroll a page\nHome End  Top / bottom\nTab  Note / exact changes / review summary\nf  Next unresolved item     /  Find proposal\ns  Review summary          q / Esc  Save and exit\n\nIn comments: Enter saves, Alt+Enter adds a line, Esc cancels.")
+            frame.render_widget(Paragraph::new("a  Apply this move now and advance\nA  Apply all remaining moves (press twice)\nd  Drop proposal; keep note in Inbox\nc  Comment for the assistant; keep note in Inbox\nu  Undo last save    U  Inspect Undo changes\n← → / p n  Previous / next item\n↑ ↓ / j k / wheel  Scroll note\nPgUp PgDn / Space  Scroll a page\nHome End  Top / bottom\nTab  Note / exact changes / review summary\nf  Next unresolved item     /  Find proposal\ns  Review summary          q / Esc  Save and exit\n\nIn comments: Enter saves, Alt+Enter adds a line, Esc cancels.")
                 .block(Block::bordered().title(" Keyboard and mouse ")).wrap(Wrap { trim: false }), rect);
         }
         if let Some(input) = &self.input {
@@ -1192,6 +1276,40 @@ mod tests {
         );
         assert!(app.preview.is_some());
         assert!(app.undo_preview.is_none());
+    }
+
+    #[test]
+    fn apply_all_asks_once_then_saves_every_remaining_move() {
+        let (_temp, mut app) = fixture();
+        app.action('A').unwrap();
+        assert!(app.worker.is_none() && app.notice.contains("again"));
+        // Any other key cancels the confirmation.
+        app.action('n').unwrap();
+        app.action('A').unwrap();
+        assert!(app.worker.is_none());
+        app.action('A').unwrap();
+        finish_save(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(
+            app.session
+                .items
+                .iter()
+                .all(|i| i.decision == Decision::Applied)
+        );
+        assert!(app.vault.read_text("3 Resources/Gardening.md").is_ok());
+        assert!(app.view == View::Summary);
+    }
+
+    #[test]
+    fn apply_all_skips_dropped_and_commented_items() {
+        let (_temp, mut app) = fixture();
+        app.action('d').unwrap();
+        app.action('A').unwrap();
+        app.action('A').unwrap();
+        finish_save(&mut app);
+        assert_eq!(app.session.items[0].decision, Decision::Dropped);
+        assert_eq!(app.session.items[1].decision, Decision::Applied);
+        assert!(app.vault.read_text("0 Inbox/Learning.md").is_ok());
     }
 
     #[test]
