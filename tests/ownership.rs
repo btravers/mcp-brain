@@ -151,6 +151,19 @@ fn adding_up_preserves_original_yaml_and_human_body() {
 }
 
 #[test]
+fn leaving_the_inbox_replaces_only_the_inbox_up_line_of_a_human_note() {
+    // Inbox index maintenance writes this link into human captures itself.
+    let original = "---\r\nauthor: human # keep comment\r\nup: \"[[0 Inbox]]\"\r\ncustom: 123\r\n---\r\nHuman body";
+    let result = Note::parse(original).unwrap().add_up("Gardening").unwrap();
+    assert_eq!(
+        result,
+        "---\r\nauthor: human # keep comment\r\nup: \"[[Gardening]]\"\r\ncustom: 123\r\n---\r\nHuman body"
+    );
+    // A parent the human chose stays theirs to change.
+    assert!(Note::parse(&result).unwrap().add_up("Other").is_err());
+}
+
+#[test]
 fn revisions_are_lowercase_hex_sha256() {
     // Stored in frontmatter and plans; the format must never drift.
     assert_eq!(

@@ -214,7 +214,8 @@ fn human_path_links_and_protected_notes_block_unsafe_repairs() {
 #[test]
 fn existing_human_up_is_never_rewritten() {
     let (_temp, v) = fixture();
-    put(&v, "0 Inbox/A.md", "---\nup: '[[0 Inbox]]'\n---\nHuman");
+    // Only the server's own `[[0 Inbox]]` link may change (tests/review.rs).
+    put(&v, "0 Inbox/A.md", "---\nup: '[[Garden]]'\n---\nHuman");
     assert!(
         v.propose_plan(vec![move_to(&v, "0 Inbox/A.md", "3 Resources/A.md")])
             .is_err()

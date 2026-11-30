@@ -57,7 +57,8 @@ duplicate frontmatter is rejected for editing.
 For human notes, only the explicitly marked trailing AI section is editable.
 Creating that section is an append. Revising it preserves all prior bytes.
 Adding a missing `up` field is an additive frontmatter operation; existing human
-YAML is not reserialized. Conflicting human parent metadata blocks a move.
+YAML is not reserialized. Leaving the Inbox swaps the single `up: "[[0 Inbox]]"`
+line the server added; any other human parent metadata blocks a move.
 
 AI notes can be rewritten, but their trailing `## Notes` belongs to the human.
 The server parses actual Markdown headings and preserves that suffix verbatim.
@@ -139,7 +140,9 @@ vector database. Re-ranking and query expansion with a language model are left
 to the calling assistant, which already reads results and can rephrase queries.
 
 Similarity floors are fixed heuristics. This model's similarities sit in a narrow
-band, so the margins between related and unrelated text are a few hundredths;
+band, so the margins between related and unrelated text are a few hundredths.
+A vault whose memories share one domain lifts every pair, so `memory_review`
+raises its floor to that vault's own outliers once it has enough pairs;
 very short queries embed generically, which is why only the ten closest notes
 vote in fusion. There is still no semantic truth assessment.
 
