@@ -70,6 +70,7 @@ Press a key directly, or click its button; there is no Enter step for actions:
 | Action | Effect |
 | --- | --- |
 | `a` — Apply now | Save this move immediately, including its related file updates, then advance |
+| `A` — Apply all | Press twice to save every remaining move, one checked save each; stops at the first failure |
 | `d` — Drop | Exclude this proposal; the note stays in Inbox |
 | `c` — Comment | Save precision for the assistant and withhold the move |
 | `←` / `→`, `p` / `n` | Previous / next item, without changing its decision |
