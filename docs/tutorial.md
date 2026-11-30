@@ -106,10 +106,10 @@ Ask the assistant to review the captures and suggest PARA destinations. The
 assistant should classify by actionability, ask when a note fits two places,
 and prepare a plan. Use the [Inbox guide](inbox.md) to inspect and apply it.
 
-The human Garden ideas note now has `up: "[[0 Inbox]]"`. To move it, change
-that field yourself to the agreed destination's parent, then have the assistant
-read the note again and regenerate the proposal. The server refuses to replace
-an existing human metadata line.
+The human Garden ideas note now has `up: "[[0 Inbox]]"`. The server added that
+line, so the move replaces it with the destination's parent and leaves the rest
+of the note untouched. Any other `up` you wrote yourself blocks the move until
+you change it.
 
 ## 8. Remove the practice connection
 

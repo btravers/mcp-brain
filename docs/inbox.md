@@ -174,6 +174,8 @@ you require approval to remain exclusively yours.
 - Move Inbox notes to Projects, Areas, Resources, or Archive, keeping filenames.
 - Add missing `up` metadata without replacing existing human metadata lines.
 - Update `up` on AI notes when their parent changes.
+- Replace the `up: "[[0 Inbox]]"` line the server itself added to a human
+  capture, leaving every other byte unchanged.
 - Create a folder index when a folder gains its second child note.
 - Add missing child links to existing indexes in their AI-owned content.
 - Repair exact vault-relative wikilinks in AI-owned text, including aliases,
@@ -184,9 +186,9 @@ links, rewrite a human `up` field, or require changing a path link in human text
 Protected `## Notes` links are human text too. The error explains the issue;
 the human can repair it and request a new plan.
 
-For example, to move a human note to `3 Resources/Gardening/Herbs.md`, the human
-must change an existing `up: "[[0 Inbox]]"` to `up: "[[Gardening]]"` themselves.
-The server can add `up` if no such field exists.
+For example, moving a human note to `3 Resources/Gardening/Herbs.md` changes its
+`up: "[[0 Inbox]]"` line to `up: "[[Gardening]]"`, or adds that line if absent.
+A human `up` pointing anywhere else blocks the move until the human changes it.
 
 Short links such as `[[Herbs]]` survive moves when the filename is unique.
 Link rewriting is deliberately limited: relative Markdown links/images

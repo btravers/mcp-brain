@@ -30,6 +30,30 @@ fn fixture() -> (tempfile::TempDir, Vault, String) {
     (temp, vault, id)
 }
 
+#[test]
+fn a_human_capture_linked_to_the_inbox_can_leave_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("vault");
+    fs::create_dir_all(root.join("0 Inbox")).unwrap();
+    let original = "---\nauthor: human\nup: \"[[0 Inbox]]\"\n---\n- \n";
+    fs::write(root.join("0 Inbox/Meeting.md"), original).unwrap();
+    let vault = Vault::open(&root, Some(temp.path().join("state"))).unwrap();
+    let proposal = vault
+        .propose_plan(vec![Move {
+            source: "0 Inbox/Meeting.md".into(),
+            destination: "4 Archive/Old/Meeting.md".into(),
+            expected_revision: revision(original),
+            reason: "Empty capture".into(),
+        }])
+        .unwrap();
+    let id = proposal["id"].as_str().unwrap().to_owned();
+    apply_item(&vault, &id, 0);
+    assert_eq!(
+        vault.read_text("4 Archive/Old/Meeting.md").unwrap(),
+        "---\nauthor: human\nup: \"[[Old]]\"\n---\n- \n"
+    );
+}
+
 fn apply_item(vault: &Vault, id: &str, index: usize) {
     let preview = vault.review_item_plan(id, index).unwrap();
     vault.apply_review_item(id, index, &preview.id).unwrap();

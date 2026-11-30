@@ -57,7 +57,8 @@ duplicate frontmatter is rejected for editing.
 For human notes, only the explicitly marked trailing AI section is editable.
 Creating that section is an append. Revising it preserves all prior bytes.
 Adding a missing `up` field is an additive frontmatter operation; existing human
-YAML is not reserialized. Conflicting human parent metadata blocks a move.
+YAML is not reserialized. Leaving the Inbox swaps the single `up: "[[0 Inbox]]"`
+line the server added; any other human parent metadata blocks a move.
 
 AI notes can be rewritten, but their trailing `## Notes` belongs to the human.
 The server parses actual Markdown headings and preserves that suffix verbatim.

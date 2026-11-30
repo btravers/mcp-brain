@@ -258,7 +258,8 @@ impl<'a> Note<'a> {
         Ok(result)
     }
 
-    /// Metadata additions never reserialize or replace existing YAML lines.
+    /// Metadata additions never reserialize or replace existing YAML lines,
+    /// except the server's own `[[0 Inbox]]` link when a note leaves the Inbox.
     pub fn add_up(&self, parent: &str) -> Result<String> {
         let value = format!("[[{parent}]]");
         if let Some(existing) = self.metadata.get(Value::String("up".into())) {
@@ -269,6 +270,26 @@ impl<'a> Note<'a> {
                     "---\n{}---\n{}",
                     yaml_serde::to_string(&metadata)?,
                     self.body()
+                ));
+            }
+            // Inbox index maintenance wrote this link into the human capture;
+            // swap that one line and keep every other byte.
+            if existing.as_str() == Some("[[0 Inbox]]") && value != "[[0 Inbox]]" {
+                let frontmatter = &self.text[..self.body_start];
+                let start = frontmatter
+                    .match_indices("up:")
+                    .map(|(i, _)| i)
+                    .find(|&i| i == 0 || frontmatter.as_bytes()[i - 1] == b'\n')
+                    .context("up line not found")?;
+                let end = start
+                    + frontmatter[start..]
+                        .find(['\r', '\n'])
+                        .context("invalid frontmatter")?;
+                return Ok(format!(
+                    "{}up: {}{}",
+                    &self.text[..start],
+                    serde_json::to_string(&value)?,
+                    &self.text[end..]
                 ));
             }
             ensure!(
