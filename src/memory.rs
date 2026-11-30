@@ -625,25 +625,28 @@ impl Vault {
             }
         }
         // Candidate comparison only. No automatic merge or truth determination.
-        for (i, a) in active.iter().enumerate() {
-            for b in active.iter().skip(i + 1) {
-                if a.scope != b.scope && a.scope != "global" && b.scope != "global" {
-                    continue;
-                }
-                let aw = crate::index::words(&a.content);
-                let bw = crate::index::words(&b.content);
-                let similarity =
-                    aw.intersection(&bw).count() as f64 / aw.union(&bw).count().max(1) as f64;
-                let same_title = a.title.to_lowercase() == b.title.to_lowercase();
+        let pairs: Vec<_> = active
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| active.iter().skip(i + 1).map(move |b| (a, b)))
+            .filter(|(a, b)| a.scope == b.scope || a.scope == "global" || b.scope == "global")
+            .map(|(a, b)| {
                 let meaning = semantic
                     .as_ref()
                     .and_then(|s| s.memory_similarity(&a.path, &b.path));
-                if similarity >= 0.8
-                    || same_title
-                    || meaning.is_some_and(|m| m >= crate::semantic::PAIR_FLOOR)
-                {
-                    findings.push(json!({"kind":if a.content.trim()==b.content.trim(){"duplicate_candidate"}else{"possible_conflict_or_overlap"},"memories":[{"id":a.id,"path":a.path,"expected_revision":a.revision},{"id":b.id,"path":b.path,"expected_revision":b.revision}],"word_similarity":similarity,"semantic_similarity":meaning.map(|m| crate::index::round(f64::from(m))),"same_title":same_title,"suggestion":"Compare both statements with the user. They may be compatible. Update or archive only after deciding; never merge human annotations."}));
-                }
+                (a, b, meaning)
+            })
+            .collect();
+        let scores: Vec<f32> = pairs.iter().filter_map(|p| p.2).collect();
+        let floor = crate::semantic::memory_pair_floor(&scores);
+        for (a, b, meaning) in pairs {
+            let aw = crate::index::words(&a.content);
+            let bw = crate::index::words(&b.content);
+            let similarity =
+                aw.intersection(&bw).count() as f64 / aw.union(&bw).count().max(1) as f64;
+            let same_title = a.title.to_lowercase() == b.title.to_lowercase();
+            if similarity >= 0.8 || same_title || meaning.is_some_and(|m| m >= floor) {
+                findings.push(json!({"kind":if a.content.trim()==b.content.trim(){"duplicate_candidate"}else{"possible_conflict_or_overlap"},"memories":[{"id":a.id,"path":a.path,"expected_revision":a.revision},{"id":b.id,"path":b.path,"expected_revision":b.revision}],"word_similarity":similarity,"semantic_similarity":meaning.map(|m| crate::index::round(f64::from(m))),"same_title":same_title,"suggestion":"Compare both statements with the user. They may be compatible. Update or archive only after deciding; never merge human annotations."}));
             }
         }
         let total = findings.len();

@@ -139,7 +139,9 @@ vector database. Re-ranking and query expansion with a language model are left
 to the calling assistant, which already reads results and can rephrase queries.
 
 Similarity floors are fixed heuristics. This model's similarities sit in a narrow
-band, so the margins between related and unrelated text are a few hundredths;
+band, so the margins between related and unrelated text are a few hundredths.
+A vault whose memories share one domain lifts every pair, so `memory_review`
+raises its floor to that vault's own outliers once it has enough pairs;
 very short queries embed generically, which is why only the ten closest notes
 vote in fusion. There is still no semantic truth assessment.
 

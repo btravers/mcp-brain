@@ -49,6 +49,24 @@ pub(crate) const INLINE_BUDGET: usize = 64;
 const QUERY_FLOOR: f32 = 0.80;
 /// Note to note or memory to memory: similar 0.857–0.863, unrelated ≤ 0.828.
 pub(crate) const PAIR_FLOOR: f32 = 0.845;
+/// Memory pairs needed before a vault's own spread is trusted over PAIR_FLOOR.
+const SPREAD_MIN_PAIRS: usize = 30;
+/// A real vault of one domain scored unrelated memory pairs at mean 0.831,
+/// sd 0.027: a fourth of them cleared PAIR_FLOOR. Its genuine overlap scored
+/// 0.958, beyond mean + 4 sd (0.937).
+const SPREAD_SIGMAS: f32 = 4.0;
+
+/// Meaning floor for memory pairs: PAIR_FLOOR, raised to the outliers of the
+/// vault's own pair similarities once there are enough to measure.
+pub(crate) fn memory_pair_floor(scores: &[f32]) -> f32 {
+    if scores.len() < SPREAD_MIN_PAIRS {
+        return PAIR_FLOOR;
+    }
+    let n = scores.len() as f32;
+    let mean = scores.iter().sum::<f32>() / n;
+    let sd = (scores.iter().map(|s| (s - mean).powi(2)).sum::<f32>() / n).sqrt();
+    PAIR_FLOOR.max(mean + SPREAD_SIGMAS * sd)
+}
 /// Semantic candidates kept per query before fusion. Short queries embed
 /// generically and clear the floor broadly, so only the closest few vote.
 const CANDIDATES: usize = 10;
@@ -491,6 +509,23 @@ mod tests {
         assert!(s[1].contains("# One") && s[1].contains("alpha"));
         assert!(s[2].contains("## Two\nword") && s[3].contains("## Two\nword"));
         assert_eq!(sections("Empty.md", ""), ["passage: Empty.md\n"]);
+    }
+
+    #[test]
+    fn memory_pair_floor_rises_to_a_vaults_own_outliers() {
+        // Too few pairs to measure a spread: the fixed floor holds.
+        assert_eq!(memory_pair_floor(&[0.86, 0.80, 0.79]), PAIR_FLOOR);
+        // One domain: every unrelated pair near 0.83, many above PAIR_FLOOR.
+        let mut scores: Vec<f32> = (0..200).map(|i| 0.80 + (i % 7) as f32 * 0.01).collect();
+        scores.push(0.958);
+        let floor = memory_pair_floor(&scores);
+        assert!(
+            scores.iter().filter(|&&s| s >= floor).count() == 1,
+            "{floor}"
+        );
+        // A spread wider than the floor never lowers it.
+        let wide: Vec<f32> = (0..40).map(|i| 0.30 + (i % 2) as f32 * 0.01).collect();
+        assert_eq!(memory_pair_floor(&wide), PAIR_FLOOR);
     }
 
     #[test]

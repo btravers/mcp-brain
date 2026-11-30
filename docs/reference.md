@@ -108,7 +108,8 @@ required. Renamed paths are reported as unavailable until explicitly updated.
 `memory_review.limit` accepts 1–100, default 20. Findings include exact memory
 revisions for subsequent update/archive decisions. Identical statements are
 `duplicate_candidate`; same-title records, word-set similarity of at least
-0.8, or (with the model) statement similarity of at least 0.845 are
+0.8, or (with the model) statement similarity of at least 0.845, raised to
+four standard deviations above the vault's mean once 30 pairs are compared, are
 `possible_conflict_or_overlap`, reported as `word_similarity` and
 `semantic_similarity`. Different project scopes are compared only through a
 global memory. These are heuristics, not proof of a contradiction. Pair comparisons are quadratic in the number of active memories;
