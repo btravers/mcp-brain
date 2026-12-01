@@ -1,7 +1,7 @@
 # Single source of truth for the Rust version: rustup reads this file
 # directly, and flake.nix builds the same toolchain from it.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 # rust-analyzer and rust-src give editors the same compiler version.
 components = ["rustfmt", "clippy", "rust-analyzer", "rust-src"]
 profile = "minimal"
